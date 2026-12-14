@@ -28,33 +28,33 @@ A lightweight, stateless FastAPI backend for source-code analysis, API route ext
 ## Project Structure
 
 ```text
-cloudforge-control-plane/
-â”œâ”€â”€ app.py
-â”œâ”€â”€ requirements.txt
-â”œâ”€â”€ .env.example
-â”œâ”€â”€ .gitignore
-â”œâ”€â”€ README.md
-â”œâ”€â”€ cloudforge/
-â”‚   â”œâ”€â”€ __init__.py
-â”‚   â”œâ”€â”€ config.py
-â”‚   â”œâ”€â”€ analyzers/
-â”‚   â”‚   â”œâ”€â”€ __init__.py
-â”‚   â”‚   â”œâ”€â”€ python_analyzer.py
-â”‚   â”‚   â””â”€â”€ javascript_analyzer.py
-â”‚   â”œâ”€â”€ models/
-â”‚   â”‚   â”œâ”€â”€ __init__.py
-â”‚   â”‚   â””â”€â”€ schemas.py
-â”‚   â””â”€â”€ services/
-â”‚       â”œâ”€â”€ __init__.py
-â”‚       â”œâ”€â”€ analysis_service.py
-â”‚       â””â”€â”€ deployment_service.py
-â””â”€â”€ tests/
-    â”œâ”€â”€ __init__.py
-    â”œâ”€â”€ test_analysis.py
-    â”œâ”€â”€ test_compute.py
-    â”œâ”€â”€ test_health.py
-    â”œâ”€â”€ test_payload.py
-    â””â”€â”€ test_deployment.py
+cloudforge-control-plane-api/
+|-- app.py
+|-- requirements.txt
+|-- .env.example
+|-- .gitignore
+|-- README.md
+|-- cloudforge/
+|   |-- __init__.py
+|   |-- config.py
+|   |-- analyzers/
+|   |   |-- __init__.py
+|   |   |-- python_analyzer.py
+|   |   `-- javascript_analyzer.py
+|   |-- models/
+|   |   |-- __init__.py
+|   |   `-- schemas.py
+|   `-- services/
+|       |-- __init__.py
+|       |-- analysis_service.py
+|       `-- deployment_service.py
+`-- tests/
+    |-- __init__.py
+    |-- test_analysis.py
+    |-- test_compute.py
+    |-- test_health.py
+    |-- test_payload.py
+    `-- test_deployment.py
 ```
 
 ## Prerequisites
@@ -68,11 +68,9 @@ cloudforge-control-plane/
 ### 1. Clone the repository
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
-cd cloudforge-control-plane
+git clone https://github.com/neonmeta07/cloudforge-control-plane-api.git
+cd cloudforge-control-plane-api
 ```
-
-Replace the repository URL with the actual GitHub repository URL after publication.
 
 ### 2. Create a virtual environment
 
@@ -204,7 +202,7 @@ GET /compute?n=20000
 
 Calculates the sum of squares up to the specified value.
 
-The accepted range is 1â€“100000.
+The accepted range is 1-100000.
 
 ### 3. Payload Processing
 
