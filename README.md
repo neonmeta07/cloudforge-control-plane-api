@@ -33,6 +33,7 @@ cloudforge-control-plane-api/
 |-- requirements.txt
 |-- .env.example
 |-- .gitignore
+|-- pytest.ini
 |-- README.md
 |-- cloudforge/
 |   |-- __init__.py
@@ -170,7 +171,7 @@ Stop the server with `Ctrl + C`.
 |---|---|---|
 | GET | `/` | API information |
 | GET | `/health` | Lightweight health check |
-| GET | `/compute` | Bounded sum-of-squares computation |
+| GET | `/compute` | Bounded iterative SHA-256 CPU workload |
 | POST | `/payload` | Validate and fingerprint JSON payload |
 | POST | `/analyze/python` | Analyze Python source code |
 | POST | `/analyze/javascript` | Analyze JavaScript source code |
@@ -198,11 +199,6 @@ This endpoint does not require a database or external service.
 
 ```http
 GET /compute?n=20000
-```
-
-Calculates the sum of squares up to the specified value.
-
-The accepted range is 1-100000.
 
 ### 3. Payload Processing
 
@@ -270,7 +266,7 @@ Example request:
 ```json
 {
   "service_name": "sample-api",
-  "framework": "fastapi",
+  "framework": "FastAPI",
   "port": 8000,
   "start_command": "uvicorn app:app --host 0.0.0.0 --port 8000",
   "cpu_millicores": 250,

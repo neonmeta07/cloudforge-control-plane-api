@@ -118,8 +118,8 @@ app = FastAPI(
 
 app.add_middleware(
     RequestSizeLimitMiddleware,
-    max_bytes=MAX_PAYLOAD_BYTES,
-)
+    max_bytes=MAX_PAYLOAD_BYTES + 1024,
+    )
 
 
 @app.get("/", tags=["General"])
@@ -143,17 +143,22 @@ async def health():
 
 
 @app.get("/compute", tags=["Utilities"])
-async def compute(n: int = Query(default=20_000, ge=1, le=MAX_COMPUTE_N)):
-    """Calculate the sum of squares up to n using a bounded workload."""
+def compute(n: int = Query(default=20_000, ge=1, le=MAX_COMPUTE_N)):
+    """Run a bounded iterative SHA-256 workload for CPU testing."""
 
     start_time = time.perf_counter()
-    result = sum(value * value for value in range(1, n + 1))
+
+    digest = b"CloudForge CPU workload"
+
+    for _ in range(n):
+        digest = hashlib.sha256(digest).digest()
+
     elapsed_ms = (time.perf_counter() - start_time) * 1000
 
     return {
         "n": n,
-        "operation": "sum_of_squares",
-        "result": result,
+        "operation": "iterative_sha256",
+        "result": digest.hex(),
         "computation_time_ms": round(elapsed_ms, 4),
     }
 

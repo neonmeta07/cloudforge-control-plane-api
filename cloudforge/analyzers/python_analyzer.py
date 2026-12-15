@@ -36,25 +36,17 @@ def analyze_python(source: str) -> dict[str, Any]:
         }
 
     imports = []
-    fastapi_aliases = set()
-    fastapi_module_aliases = set()
-    app_instances = []
-    router_instances = []
-    routes = []
+    constructors = {}
+    module_aliases = set()
 
-    function_count = 0
-    class_count = 0
-
-    # Identify FastAPI imports and aliases.
+    # Track FastAPI constructors and their aliases.
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for item in node.names:
                 imports.append(item.name)
 
                 if item.name == "fastapi":
-                    fastapi_module_aliases.add(
-                        item.asname or "fastapi"
-                    )
+                    module_aliases.add(item.asname or "fastapi")
 
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
@@ -62,30 +54,29 @@ def analyze_python(source: str) -> dict[str, Any]:
 
             if module == "fastapi" or module.startswith("fastapi."):
                 for item in node.names:
-                    if item.name == "FastAPI":
-                        fastapi_aliases.add(item.asname or item.name)
+                    if item.name in {"FastAPI", "APIRouter"}:
+                        constructors[item.asname or item.name] = item.name
 
-                    elif item.name == "APIRouter":
-                        fastapi_aliases.add(item.asname or item.name)
-
-    def is_fastapi_constructor(call: ast.Call) -> str | None:
-        """Identify FastAPI or APIRouter constructor calls."""
-
+    def constructor_type(call: ast.Call) -> str | None:
         function = call.func
 
         if isinstance(function, ast.Name):
-            if function.id in fastapi_aliases:
-                return function.id
+            return constructors.get(function.id)
 
         if isinstance(function, ast.Attribute):
             if (
                 isinstance(function.value, ast.Name)
-                and function.value.id in fastapi_module_aliases
-                and function.attr in {"FastAPI", "APIRouter"}
+                and function.value.id in module_aliases
             ):
-                return function.attr
+                if function.attr in {"FastAPI", "APIRouter"}:
+                    return function.attr
 
         return None
+
+    app_instances = []
+    router_instances = []
+    app_names = set()
+    router_names = set()
 
     # Identify application and router instances.
     for node in ast.walk(tree):
@@ -97,9 +88,9 @@ def analyze_python(source: str) -> dict[str, Any]:
         if not isinstance(value, ast.Call):
             continue
 
-        constructor = is_fastapi_constructor(value)
+        kind = constructor_type(value)
 
-        if constructor is None:
+        if kind is None:
             continue
 
         targets = (
@@ -117,17 +108,74 @@ def analyze_python(source: str) -> dict[str, Any]:
                 "line": node.lineno,
             }
 
-            if constructor == "FastAPI":
+            if kind == "FastAPI":
                 app_instances.append(instance)
+                app_names.add(target.id)
             else:
                 router_instances.append(instance)
+                router_names.add(target.id)
 
-    valid_route_objects = {
-        item["name"]
-        for item in app_instances + router_instances
-    }
+    # Recognize simple aliases such as api = app or users = router.
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
 
-    # Identify functions, classes and routes.
+        value = node.value
+
+        if not isinstance(value, ast.Name):
+            continue
+
+        targets = (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else [node.target]
+        )
+
+        for target in targets:
+            if not isinstance(target, ast.Name):
+                continue
+
+            if value.id in app_names:
+                app_names.add(target.id)
+            elif value.id in router_names:
+                router_names.add(target.id)
+
+    def string_value(node: ast.AST | None) -> str | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        return None
+
+    def get_path(call: ast.Call) -> str | None:
+        if call.args:
+            path = string_value(call.args[0])
+            if path is not None:
+                return path
+
+        for keyword in call.keywords:
+            if keyword.arg == "path":
+                return string_value(keyword.value)
+
+        return None
+
+    def get_methods(call: ast.Call, default: list[str]) -> list[str]:
+        for keyword in call.keywords:
+            if keyword.arg == "methods" and isinstance(keyword.value, (ast.List, ast.Tuple, ast.Set)):
+                methods = [
+                    item.value.upper()
+                    for item in keyword.value.elts
+                    if isinstance(item, ast.Constant)
+                    and isinstance(item.value, str)
+                ]
+                return methods or default
+
+        return default
+
+    function_count = 0
+    class_count = 0
+    routes = []
+    router_inclusions = []
+
+    # Detect function decorators and dynamic route registration.
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             function_count += 1
@@ -141,63 +189,120 @@ def analyze_python(source: str) -> dict[str, Any]:
                 if not isinstance(target, ast.Attribute):
                     continue
 
-                method = target.attr.lower()
-
-                if method not in HTTP_METHODS:
-                    continue
-
                 if not isinstance(target.value, ast.Name):
                     continue
 
-                router_name = target.value.id
+                receiver = target.value.id
+                method = target.attr.lower()
 
-                if router_name not in valid_route_objects:
+                if receiver not in app_names | router_names:
                     continue
 
-                path = None
+                if method in HTTP_METHODS:
+                    path = get_path(decorator)
+                    methods = [method.upper()]
 
-                if decorator.args:
-                    first_arg = decorator.args[0]
+                elif method == "api_route":
+                    path = get_path(decorator)
+                    methods = get_methods(decorator, ["GET"])
 
-                    if (
-                        isinstance(first_arg, ast.Constant)
-                        and isinstance(first_arg.value, str)
-                    ):
-                        path = first_arg.value
+                else:
+                    continue
 
-                if path is None:
-                    for keyword in decorator.keywords:
-                        if (
-                            keyword.arg == "path"
-                            and isinstance(keyword.value, ast.Constant)
-                            and isinstance(keyword.value.value, str)
-                        ):
-                            path = keyword.value.value
-
-                routes.append({
-                    "method": method.upper(),
-                    "path": path,
-                    "function": node.name,
-                    "router": router_name,
-                    "line": decorator.lineno,
-                })
+                for http_method in methods:
+                    routes.append({
+                        "method": http_method,
+                        "path": path,
+                        "function": node.name,
+                        "router": receiver,
+                        "line": decorator.lineno,
+                    })
 
         elif isinstance(node, ast.ClassDef):
             class_count += 1
 
-    fastapi_detected = bool(app_instances) and bool(
-        fastapi_aliases or fastapi_module_aliases
+        elif isinstance(node, ast.Call):
+            target = node.func
+
+            if not isinstance(target, ast.Attribute):
+                continue
+
+            if not isinstance(target.value, ast.Name):
+                continue
+
+            receiver = target.value.id
+            method = target.attr
+
+            if receiver not in app_names | router_names:
+                continue
+
+            if method == "add_api_route":
+                path = get_path(node)
+
+                for http_method in get_methods(node, ["GET"]):
+                    routes.append({
+                        "method": http_method,
+                        "path": path,
+                        "function": None,
+                        "router": receiver,
+                        "line": node.lineno,
+                    })
+
+            elif method == "include_router" and receiver in app_names:
+                if not node.args or not isinstance(node.args[0], ast.Name):
+                    continue
+
+                included_router = node.args[0].id
+                prefix = ""
+
+                for keyword in node.keywords:
+                    if keyword.arg == "prefix":
+                        prefix = string_value(keyword.value) or ""
+
+                router_inclusions.append({
+                    "router": included_router,
+                    "prefix": prefix,
+                })
+
+    # Expand routes from routers included by the application.
+    expanded_routes = list(routes)
+
+    for inclusion in router_inclusions:
+        router_name = inclusion["router"]
+        prefix = inclusion["prefix"].rstrip("/")
+
+        for route in routes:
+            if route["router"] != router_name:
+                continue
+
+            path = route["path"]
+
+            if path is None:
+                combined_path = None
+            else:
+                combined_path = prefix + "/" + path.lstrip("/")
+                if not combined_path:
+                    combined_path = "/"
+
+            expanded_routes.append({
+                **route,
+                "path": combined_path,
+                "included_prefix": prefix,
+            })
+
+    fastapi_detected = bool(constructors or module_aliases) and bool(
+        app_instances or router_instances
     )
 
     issues = []
 
-    if not fastapi_aliases and not fastapi_module_aliases:
+    if not constructors and not module_aliases:
         issues.append("FastAPI import was not detected.")
 
     if not app_instances:
         issues.append("No FastAPI application instance was detected.")
 
-    if not routes:
+    if not expanded_routes:
         issues.append("No supported FastAPI HTTP routes were detected.")
 
     return {
@@ -208,13 +313,14 @@ def analyze_python(source: str) -> dict[str, Any]:
         "fastapi_detected": fastapi_detected,
         "app_instances": app_instances,
         "router_instances": router_instances,
-        "routes": routes,
+        "routes": expanded_routes,
         "imports": sorted(set(imports)),
         "function_count": function_count,
         "class_count": class_count,
         "deployment_ready": (
             fastapi_detected
-            and bool(routes)
+            and bool(app_instances)
+            and bool(expanded_routes)
         ),
         "issues": issues,
     }

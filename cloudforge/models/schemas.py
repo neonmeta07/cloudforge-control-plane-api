@@ -1,6 +1,5 @@
-﻿
-import re
-from typing import Any
+﻿import re
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -8,14 +7,14 @@ from pydantic import (
     Field,
     field_validator,
 )
-
+from cloudforge.config import MAX_SOURCE_LENGTH
 
 class CodeAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source: str = Field(
         min_length=1,
-        max_length=200_000,
+        max_length=MAX_SOURCE_LENGTH,
         description="Source code to analyze without executing it.",
     )
 
@@ -39,7 +38,7 @@ class DeploymentPlanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     service_name: str = Field(min_length=1, max_length=100)
-    framework: str = Field(min_length=1, max_length=50)
+    framework: Literal["FastAPI", "Express"]
     port: int = Field(default=8000, ge=1024, le=65535)
     start_command: str = Field(min_length=1, max_length=500)
     cpu_millicores: int = Field(default=250, ge=100, le=4000)

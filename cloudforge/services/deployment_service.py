@@ -30,6 +30,12 @@ def create_deployment_plan(
             "host": "0.0.0.0",
             "start_command": request.start_command,
         },
+        "infrastructure": {
+            "platform": "AWS ECS Fargate",
+            "cpu_units": 256,
+            "memory_mb": 512,
+            "desired_count": 1,
+        },
         "resources": {
             "cpu_millicores": request.cpu_millicores,
             "memory_mb": request.memory_mb,
